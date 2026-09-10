@@ -11,7 +11,7 @@ stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
 PREMIUM_PRICE_ID = "price_1TlypUE99wZ7OMORfKh2GIZn"
 
 @router.post("/create-checkout-session")
-async def create_checkout_session(current_user: dict = Depends(auth.get_current_user)):
+async def create_checkout_session(current_user: auth.models.User = Depends(auth.get_current_user)):
     try:
         # Create a checkout session for the premium subscription
         checkout_session = stripe.checkout.Session.create(
@@ -24,9 +24,9 @@ async def create_checkout_session(current_user: dict = Depends(auth.get_current_
             mode="subscription",
             success_url="https://cyber-forge-portfolio.vercel.app/dashboard",
             cancel_url="https://cyber-forge-portfolio.vercel.app/pricing",
-            customer_email=current_user["email"],
+            customer_email=current_user.email,
             metadata={
-                "user_id": current_user["id"]
+                "user_id": current_user.id
             }
         )
         return {"url": checkout_session.url}
