@@ -11,17 +11,24 @@ models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI(title="CyberForge Portfolio API")
 
-app.include_router(projects.router)
-app.include_router(billing.router)
-app.include_router(resume.router)
+# Explicit CORS origins as requested
+origins = [
+    "http://localhost:3000",
+    "https://cyber-forge-portfolio.vercel.app",
+    "https://oya.ctonew.app", # Published domain from SITE.md
+]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(projects.router)
+app.include_router(billing.router)
+app.include_router(resume.router)
 
 @app.get("/")
 async def root():

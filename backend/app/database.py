@@ -7,11 +7,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Use DATABASE_URL from environment or default to local sqlite
-# For local dev on shared machine, putting it in shared dir ensures teammates see it if they run locally
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./app.db")
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./cyberforge.db")
 
-# If it's a libsql/turso URL, we might need a different setup, 
-# but for standard sqlite this works.
+# SQLite needs check_same_thread=False
 if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
     engine = create_engine(
         SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
