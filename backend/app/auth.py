@@ -1,15 +1,20 @@
+import os
 from datetime import datetime, timedelta
 from typing import Optional
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from . import schemas, database
+from sqlalchemy.orm import Session
+from . import schemas, database, crud, models
+from dotenv import load_dotenv
 
-# Open questions: where to store secrets? For now, hardcoded as placeholder.
-SECRET_KEY = "cyberforge_secret_key_change_me"
+load_dotenv()
+
+# Secure SECRET_KEY from environment
+SECRET_KEY = os.getenv("SECRET_KEY", "cyberforge_fallback_secret_key_for_dev_only")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 24 hours
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
@@ -30,7 +35,10 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
 
-async def get_current_user(token: str = Depends(oauth2_scheme)):
+async def get_current_user(
+    db: Session = Depends(database.get_db), 
+    token: str = Depends(oauth2_scheme)
+):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -45,7 +53,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     except JWTError:
         raise credentials_exception
     
-    user = database.run_query(f"SELECT * FROM app_users WHERE email = '{token_data.email}'")
-    if not user:
+    user = crud.get_user_by_email(db, email=token_data.email)
+    if user is None:
         raise credentials_exception
-    return user[0]
+    return user

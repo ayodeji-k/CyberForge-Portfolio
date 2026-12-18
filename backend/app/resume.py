@@ -38,7 +38,7 @@ def get_keywords_for_domain(domain: str) -> List[str]:
     return []
 
 @router.post("/analyze", response_model=ResumeAnalysisResponse)
-async def analyze_resume(request: ResumeAnalysisRequest, current_user: dict = Depends(auth.get_current_user)):
+async def analyze_resume(request: ResumeAnalysisRequest, current_user: auth.models.User = Depends(auth.get_current_user)):
     keywords = get_keywords_for_domain(request.domain)
     if not keywords:
         # Fallback keywords if domain not found or file missing
