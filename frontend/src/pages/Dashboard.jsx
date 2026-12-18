@@ -11,39 +11,97 @@ import {
   Eye, 
   ArrowRight, 
   CheckSquare, 
-  Users, 
-  Mail, 
   TrendingUp, 
   Check, 
   ChevronRight, 
   Sparkles, 
   ExternalLink 
 } from 'lucide-react';
-import api from '../services/api';
+import { projectsService, authService } from '../services/api';
 
 const Dashboard = () => {
   const [projects, setProjects] = useState([]);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    const fetchProjects = async () => {
+    let cancelled = false;
+
+    const fetchData = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        const response = await api.get('/projects/');
-        setProjects(response.data);
-      } catch (error) {
-        console.error('Error fetching projects:', error);
+        const data = await projectsService.list();
+        if (cancelled) return;
+        setProjects(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (cancelled) return;
+        console.error('Error fetching projects:', err);
+        setProjects([]);
+        setError('Could not load your domain portfolios from the API.');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
+      }
+
+      // The current user is only available once signed in (token in storage).
+      if (!cancelled && localStorage.getItem('token')) {
+        try {
+          const me = await authService.getMe();
+          if (!cancelled) setUser(me);
+        } catch (err) {
+          console.error('Error fetching current user:', err);
+        }
       }
     };
-    fetchProjects();
-  }, []);
+
+    fetchData();
+    return () => { cancelled = true; };
+  }, [reloadKey]);
+
+  const totalDomains = projects.length;
+  const completedDomains = projects.filter((p) => p.status === 'completed').length;
+  const inProgressDomains = projects.filter((p) => p.status === 'in-progress').length;
+  const notStartedDomains = totalDomains - completedDomains - inProgressDomains;
+  const progressPct = totalDomains ? Math.round((completedDomains / totalDomains) * 100) : 0;
+  const remainingDomains = totalDomains - completedDomains;
+
+  const displayName = user?.email ? user.email.split('@')[0] : 'Guest Account';
+  const initials = user?.email
+    ? user.email.slice(0, 2).toUpperCase()
+    : 'CF';
 
   const stats = [
-    { label: 'Domain Progress', value: '3 / 7', sub: 'Completed Domains', icon: CheckSquare, color: 'text-cyan-400', progress: 42.8 },
-    { label: 'ATS Score', value: '82%', sub: 'Matching Target Keywords', badge: 'Highly Aligned', color: 'text-cyan-400', progress: 82 },
-    { label: 'Portfolio Views', value: '147', sub: 'Unique recruiter views this week', trend: '+28% Increase', icon: Users, color: 'text-emerald-400' },
-    { label: 'Inquiries', value: '4 New', sub: 'Pending connection requests', icon: Mail, color: 'text-amber-400' },
+    {
+      label: 'Domain Progress',
+      value: loading ? '—' : `${completedDomains} / ${totalDomains}`,
+      sub: 'Completed Domains',
+      icon: CheckSquare,
+      color: 'text-cyan-400',
+      progress: progressPct,
+    },
+    {
+      label: 'ATS Score',
+      value: '—',
+      sub: 'Run an ATS scan to get your score',
+      icon: FileCheck,
+      color: 'text-cyan-400',
+    },
+    {
+      label: 'In Progress',
+      value: loading ? '—' : `${inProgressDomains}`,
+      sub: 'Labs you have started',
+      icon: TrendingUp,
+      color: 'text-amber-400',
+    },
+    {
+      label: 'Not Started',
+      value: loading ? '—' : `${notStartedDomains}`,
+      sub: 'Domains awaiting setup',
+      icon: Globe,
+      color: 'text-emerald-400',
+    },
   ];
 
   return (
@@ -65,13 +123,15 @@ const Dashboard = () => {
           <div className="px-4 py-6 border-b border-slate-800/60 bg-slate-950/30">
             <div className="flex items-center space-x-3">
               <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-cyan-500 to-emerald-500 flex items-center justify-center font-bold text-slate-950 font-mono text-sm shadow-[0_0_10px_rgba(34,211,238,0.2)]">
-                SA
+                {initials}
               </div>
               <div>
-                <div className="text-sm font-semibold text-slate-200">SecurityAnalyst_01</div>
+                <div className="text-sm font-semibold text-slate-200">{displayName}</div>
                 <div className="flex items-center space-x-1.5 mt-0.5">
                   <span className="inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
-                  <span className="text-[10px] text-slate-400 uppercase tracking-widest font-mono">Premium Account</span>
+                  <span className="text-[10px] text-slate-400 uppercase tracking-widest font-mono">
+                    {user?.is_premium ? 'Premium Account' : 'Free Account'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -90,7 +150,6 @@ const Dashboard = () => {
             <Link to="/resume-builder" className="flex items-center space-x-3 px-3 py-2.5 rounded hover:bg-slate-850 text-slate-300 hover:text-slate-100 font-medium text-sm transition group">
               <FileCheck className="w-4 h-4 text-slate-400 group-hover:text-cyan-400" />
               <span>Resume Builder</span>
-              <span className="ml-auto px-1.5 py-0.5 text-[9px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 rounded">82%</span>
             </Link>
             <Link to="/portfolio" className="flex items-center space-x-3 px-3 py-2.5 rounded hover:bg-slate-850 text-slate-300 hover:text-slate-100 font-medium text-sm transition group">
               <Globe className="w-4 h-4 text-slate-400 group-hover:text-cyan-400" />
@@ -110,11 +169,21 @@ const Dashboard = () => {
               <HelpCircle className="w-3.5 h-3.5 text-cyan-400" />
               <span>Need Guidance?</span>
             </div>
-            <p className="leading-relaxed">Complete 5/7 domains to unlock our customized executive mock interview blueprint.</p>
+            <p className="leading-relaxed">
+              {loading
+                ? 'Loading your domain progress…'
+                : totalDomains === 0
+                  ? 'No domains are available yet. Check back once your portfolio content is published.'
+                  : remainingDomains > 0
+                    ? `Complete ${remainingDomains} more domain${remainingDomains === 1 ? '' : 's'} to finish your portfolio.`
+                    : 'All domains complete. Your portfolio is ready to publish.'}
+            </p>
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono">
             <span>VER v1.0.4</span>
-            <span className="text-emerald-500">SYSTEMS OK</span>
+            <span className={error ? 'text-amber-500' : 'text-emerald-500'}>
+              {error ? 'API UNREACHABLE' : 'SYSTEMS OK'}
+            </span>
           </div>
         </div>
       </aside>
@@ -146,10 +215,19 @@ const Dashboard = () => {
 
             <div className="space-y-1 z-10">
               <h2 className="text-xl font-bold text-slate-100 flex items-center">
-                Welcome Back, Cybersecurity Engineer
+                Welcome Back, {displayName}
               </h2>
               <p className="text-slate-400 text-sm max-w-2xl leading-relaxed">
-                You have successfully configured and completed **3 security domains**. Your current resume is highly optimized, but matching **Log Analysis** and **Incident Response** will boost your interview rate by another 45%.
+                {loading
+                  ? 'Loading your portfolio progress from the CyberForge API…'
+                  : totalDomains === 0
+                    ? 'No security domains are available yet. Once your portfolio content is in place, your domains will appear here.'
+                    : `You have completed ${completedDomains} of ${totalDomains} security domains.` +
+                      (inProgressDomains > 0
+                        ? ` ${inProgressDomains} lab${inProgressDomains === 1 ? ' is' : 's are'} in progress — pick up where you left off.`
+                        : remainingDomains > 0
+                          ? ' Start a new domain to keep building your portfolio.'
+                          : ' Every domain is complete — your portfolio is ready to publish.')}
               </p>
             </div>
             <div className="shrink-0 z-10 flex space-x-3">
@@ -207,6 +285,24 @@ const Dashboard = () => {
                     <div key={i} className="bg-slate-900 border border-slate-800 rounded-lg p-5 h-48 animate-pulse"></div>
                   ))}
                 </div>
+              ) : error ? (
+                <div className="bg-slate-900 border border-amber-500/30 rounded-lg p-6 space-y-3">
+                  <p className="text-sm text-slate-300">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => setReloadKey((k) => k + 1)}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-750 text-cyan-400 border border-cyan-500/20 hover:border-cyan-400 rounded text-xs font-semibold transition"
+                  >
+                    Try Again
+                  </button>
+                </div>
+              ) : projects.length === 0 ? (
+                <div className="bg-slate-900 border border-dashed border-slate-800 rounded-lg p-8 text-center space-y-2">
+                  <p className="text-sm font-semibold text-slate-300">No domain portfolios yet</p>
+                  <p className="text-xs text-slate-500">
+                    Your account has no cybersecurity domains available. Domains appear here as soon as they are published to the API.
+                  </p>
+                </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {projects.map((project, i) => (
@@ -227,7 +323,7 @@ const Dashboard = () => {
                       </div>
                       <div className="flex justify-between items-center pt-3 border-t border-slate-950 text-xs mt-2">
                         <span className="font-mono text-[10px] text-slate-500">
-                          {project.status === 'completed' ? '10 Findings Added' : 'Template Available'}
+                          {project.domain || (project.status === 'completed' ? 'Portfolio Complete' : 'Template Available')}
                         </span>
                         <Link 
                           to={`/workspace?domain=${project.id}`} 
@@ -264,15 +360,10 @@ const Dashboard = () => {
                   <h4 className="text-sm font-semibold text-slate-200 uppercase tracking-wider">ATS Score Booster</h4>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Add these keywords from your completed portfolios to your resume to gain **13 points**:
+                  Run an ATS scan on your resume to see which keywords from your completed portfolios are still missing.
                 </p>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="px-2 py-0.5 text-[9px] font-mono bg-cyan-950/60 text-cyan-400 border border-cyan-500/20 rounded">Nessus v10.x</span>
-                  <span className="px-2 py-0.5 text-[9px] font-mono bg-cyan-950/60 text-cyan-400 border border-cyan-500/20 rounded">CVSS Scoring</span>
-                  <span className="px-2 py-0.5 text-[9px] font-mono bg-cyan-950/60 text-cyan-400 border border-cyan-500/20 rounded">NIST Compliance</span>
-                </div>
                 <Link to="/resume-builder" className="block text-center py-1.5 bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-[11px] font-bold rounded transition">
-                  Apply Auto-Optimizations
+                  Run ATS Scan
                 </Link>
               </div>
             </div>

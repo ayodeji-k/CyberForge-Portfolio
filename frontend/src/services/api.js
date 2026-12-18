@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_URL = 'https://cyberforge-portfolio.onrender.com';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 const api = axios.create({
   baseURL: API_URL,
@@ -35,6 +35,13 @@ export const authService = {
 export const billingService = {
   createCheckoutSession: async () => {
     const response = await api.post('/create-checkout-session');
+    return response.data;
+  },
+};
+
+export const projectsService = {
+  list: async () => {
+    const response = await api.get('/projects/');
     return response.data;
   },
 };
